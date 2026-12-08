@@ -124,35 +124,20 @@
     <section id="tab-overview" class="tab-panel active">
       <div id="overviewStats" class="stats-grid"></div>
       <div id="overviewApps" class="app-stats"></div>
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-head">
-            <div><h2>Últimos aparelhos</h2><p>Mais recentes em todos os apps</p></div>
-            <button type="button" class="btn-outline btn-sm" data-goto="access">Abrir aparelho</button>
-          </div>
-          <div id="overviewDevices" class="card-list"></div>
+      <div class="card">
+        <div class="card-head">
+          <div><h2>Últimos aparelhos</h2><p>Mais recentes em todos os apps</p></div>
+          <button type="button" class="btn-outline btn-sm" data-goto="access">Abrir aparelho</button>
         </div>
-        <div class="card">
-          <div class="card-head">
-            <div><h2>Auditoria recente</h2><p>Quem fez, quando e o que mudou</p></div>
-            <button type="button" class="btn-outline btn-sm" data-goto="access">Ver tudo</button>
-          </div>
-          <div id="overviewAudit"></div>
-        </div>
+        <div id="overviewDevices" class="card-list"></div>
       </div>
     </section>
 
     <!-- --------------------------- APPS DISPOSITIVOS ---------------------------- -->
     <section id="tab-apps-dispositivos" class="tab-panel">
       <div class="card">
-        <div class="card-head">
-          <div>
-            <h2>Dispositivos por App</h2>
-            <p>Seleção de aparelhos por aplicativo</p>
-          </div>
-        </div>
         <div id="appsDispositivosContent">
-          <!-- Conteúdo será gerado pelo JavaScript -->
+          <!-- Conteúdo gerado pelo JavaScript (cadastro de apps + aparelhos) -->
         </div>
       </div>
     </section>
@@ -397,10 +382,15 @@
             <h2>Exclusão de aparelhos</h2>
             <p>Abra o aparelho por <b>MAC + código</b> na aba <b>Acesso</b> e use "Excluir". Listas e clientes são preservados.</p>
           </div>
-          <button type="button" class="btn-outline btn-sm" data-goto="access">Ir para Acesso</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-outline btn-sm" data-goto="access">Ir para Acesso</button>
+            <button type="button" class="btn-danger btn-sm" id="btnClearAllDevices">🧹 Limpar todos os aparelhos</button>
+          </div>
         </div>
         <p class="secondary small" style="margin-bottom:10px;">
           Cada aparelho é excluído individualmente, com o código digitado de novo para confirmar.
+          O botão <b>Limpar todos os aparelhos</b> apaga todos de uma vez, mantendo apps, listas,
+          clientes e auditoria.
           A data de entrada e o WhatsApp do cliente dependem do
           <b>005_access_reset.sql</b>, que deve ser rodado uma vez no SQL Editor do Supabase.
         </p>
@@ -775,7 +765,7 @@ dashboard/sql/004_rollback.sql     -> volta atrás (somente antes do 002)</div>
 <script src="js/validation.js?v=20261126b"></script>
 <script src="js/ui.js?v=20261126b"></script>
 <script src="js/api.js?v=20261126b"></script>
-<script src="js/app.js?v=20261126b"></script>
+<script src="js/app.js?v=20261207c"></script>
 <script src="js/converter.js?v=20261126b"></script>
 </body>
 </html>

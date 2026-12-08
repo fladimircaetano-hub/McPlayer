@@ -597,14 +597,6 @@
       ? recent.map(miniDevice).join('')
       : emptyState('Nenhum aparelho', 'Digite o MAC + código em Acesso para abrir ou cadastrar.');
 
-    var auditEl = document.getElementById('overviewAudit');
-    if (auditEl) {
-      var audit = state.audit.slice(0, 5);
-      auditEl.innerHTML = audit.length
-        ? audit.map(auditRow).join('')
-        : emptyState('Sem ações registradas', 'As alterações aparecem aqui automaticamente.');
-    }
-
     // MACs sem vínculo (rodapé informativo)
     if (withoutMac > 0) {
       document.getElementById('overviewStats').title =
@@ -616,26 +608,38 @@
     var el = document.getElementById('appsDispositivosContent');
     if (!el) return;
 
-    if (!appName) appName = state.appsViewApp;
-    if (!appName) {
-      var first = (state.apps || [])[0];
-      appName = first ? first.name : 'Caetano Player';
+    // Sem app selecionado, mostra o cadastro de apps. Ao clicar em "Ver
+    // aparelhos", mostra os aparelhos daquele app (com Abrir/Excluir).
+    if (typeof appName === 'string' && appName) state.appsViewApp = appName;
+    var selected = state.appsViewApp;
+    if (selected && !appByName(selected)) {
+      selected = null;
+      state.appsViewApp = null;
     }
-    state.appsViewApp = appName;
+    if (!selected) {
+      renderAppsRegistry(el);
+      return;
+    }
 
-    var devices = state.devices.filter(function (d) { return d.app_name === appName; });
+    var devices = state.devices.filter(function (d) { return d.app_name === selected; });
+    var app = appByName(selected);
 
     var backBtn =
-      '<button type="button" class="btn-outline btn-sm" data-goto="overview">← Voltar</button>';
+      '<button type="button" class="btn-outline btn-sm" data-apps-back>← Voltar</button>';
     var title =
-      '<div class="card-head" style="padding:0 0 12px;">' +
+      '<div class="card-head" style="padding:0 0 12px; gap:10px; flex-wrap:wrap;">' +
       backBtn +
-      '<div><h2>Dispositivos — ' + U.esc(appName) + '</h2>' +
+      '<div><h2>Dispositivos — ' + U.esc(selected) + '</h2>' +
       '<p>' + devices.length + ' aparelho(s) cadastrado(s) neste app</p></div>' +
+      '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
+      (app ? '<button type="button" class="btn-outline btn-sm" data-app-edit="' + U.esc(app.name) + '">Editar app</button>' +
+        '<button type="button" class="btn-danger btn-sm" data-app-delete="' + U.esc(app.name) + '">Excluir app</button>' : '') +
+      '<button type="button" class="btn-primary btn-sm" data-app-new>+ Novo app</button>' +
+      '</div>' +
       '</div>';
 
     if (!devices.length) {
-      el.innerHTML = title + '<p class="small muted">Nenhum aparelho cadastrado para este app.</p>';
+      el.innerHTML = title + emptyState('Nenhum aparelho neste app', 'Quando o app fizer check-in, ele aparece aqui para aprovação.');
       return;
     }
 
@@ -671,11 +675,59 @@
         (playlist ? '<div class="small muted" style="margin-top:4px;">Lista: ' + U.esc(playlist.name) + '</div>' : '') +
         listsHtml +
         '<div class="small" style="margin-top:4px; color:var(--text-secondary);">Vence: ' + expiry + '</div>' +
+        '<div class="device-actions" style="margin-top:8px;">' +
+        '<button type="button" class="btn-primary btn-sm" data-device-open="' + U.esc(d.id) + '">Abrir aparelho</button>' +
+        '<button type="button" class="btn-danger btn-sm" data-device-delete="' + U.esc(d.id) + '">Excluir</button>' +
+        '</div>' +
         '</div>'
       );
     }).join('');
 
     el.innerHTML = title + '<div style="margin-top:8px;">' + deviceList + '</div>';
+  }
+
+  function renderAppsRegistry(el) {
+    var apps = state.apps || [];
+    var head =
+      '<div class="card-head" style="padding:0 0 12px; gap:10px; flex-wrap:wrap;">' +
+      '<div><h2>Apps Dispositivos</h2>' +
+      '<p>Cadastre os seus apps e os de outros que você usa. Cada app tem sua regra de código e seus aparelhos.</p></div>' +
+      '<button type="button" class="btn-primary btn-sm" data-app-new>+ Novo app</button>' +
+      '</div>';
+
+    if (!apps.length) {
+      el.innerHTML = head + emptyState('Nenhum app cadastrado', 'Clique em "+ Novo app" para cadastrar o primeiro.');
+      return;
+    }
+
+    var cards = apps.map(function (app) {
+      var list = state.devices.filter(function (d) { return d.app_name === app.name; });
+      var pending = list.filter(function (d) { return d.status === 'pending'; }).length;
+      var approved = list.filter(function (d) { return d.status === 'approved'; }).length;
+      var blocked = list.filter(function (d) { return d.status === 'blocked'; }).length;
+      return (
+        '<div class="app-stat">' +
+        '<div class="app-stat-head"><span class="name">' + U.esc(app.name) + '</span>' +
+        (app.active ? U.badge('approved').replace('Aprovado', 'Ativo') : U.badge('blocked').replace('Bloqueado', 'Inativo')) +
+        '</div>' +
+        '<div class="app-stat-grid">' +
+        '<div><b>' + list.length + '</b><span>total</span></div>' +
+        '<div><b>' + pending + '</b><span>pendentes</span></div>' +
+        '<div><b>' + approved + '</b><span>aprovados</span></div>' +
+        '<div><b>' + blocked + '</b><span>bloqueados</span></div>' +
+        '</div>' +
+        '<div class="small muted" style="margin-top:8px;">Código: ' +
+        U.esc(app.code_hint || app.code_pattern) + '</div>' +
+        '<div class="device-actions" style="margin-top:8px;">' +
+        '<button type="button" class="btn-primary btn-sm" data-app-name="' + U.esc(app.name) + '">Ver aparelhos</button>' +
+        '<button type="button" class="btn-outline btn-sm" data-app-edit="' + U.esc(app.name) + '">Editar</button>' +
+        '<button type="button" class="btn-danger btn-sm" data-app-delete="' + U.esc(app.name) + '">Excluir</button>' +
+        '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    el.innerHTML = head + '<div class="app-stats">' + cards + '</div>';
   }
 
   function statCard(label, value, foot, cls, status) {
@@ -699,6 +751,10 @@
       '<div class="small muted" style="margin-top:6px;">' +
       (d.client_name ? U.esc(d.client_name) + ' · ' : '') +
       'criado em ' + U.formatDateTime(d.created_at) +
+      '</div>' +
+      '<div class="device-actions" style="margin-top:8px;">' +
+      '<button type="button" class="btn-primary btn-sm" data-device-open="' + U.esc(d.id) + '">Abrir aparelho</button>' +
+      '<button type="button" class="btn-danger btn-sm" data-device-delete="' + U.esc(d.id) + '">Excluir</button>' +
       '</div></div>'
     );
   }
@@ -953,6 +1009,12 @@
   }
 
   function onAccessAction(e) {
+    var delRow = e.target.closest('button[data-device-delete]');
+    if (delRow) {
+      var delDev = deviceById(delRow.dataset.deviceDelete);
+      if (delDev) deleteDeviceFromList(delDev);
+      return;
+    }
     var pick = e.target.closest('button[data-access-pick]');
     if (pick) {
       var picked = deviceById(pick.dataset.accessPick);
@@ -1059,7 +1121,7 @@
     document.getElementById('accessMac').value = '';
     document.getElementById('accessCode').value = '';
     accessMsg('');
-    switchTab('audit');
+    switchTab('access');
     renderAccess();
   }
 
@@ -1102,7 +1164,8 @@
       '</div>' +
       (meta.length ? '<div class="small muted" style="margin-top:6px;">' + meta.join(' · ') + '</div>' : '') +
       '<div class="device-actions" style="margin-top:8px;">' +
-      '<button type="button" class="btn-primary btn-sm" data-access-pick="' + U.esc(d.id) + '">Abrir formulário</button>' +
+      '<button type="button" class="btn-primary btn-sm" data-access-pick="' + U.esc(d.id) + '">Abrir aparelho</button>' +
+      '<button type="button" class="btn-danger btn-sm" data-device-delete="' + U.esc(d.id) + '">Excluir</button>' +
       '</div></div>'
     );
   }
@@ -1766,6 +1829,116 @@
     }
   }
 
+  async function deleteDeviceFromList(d) {
+    if (!d) return;
+    var label = d.device_id + ' (' + d.app_name + ')';
+    var ok = window.confirm(
+      'Excluir o aparelho ' + label + '?\n\n' +
+      'O aparelho perde o acesso imediatamente. Listas e clientes são preservados; ' +
+      'o histórico fica na auditoria.\n\n' +
+      'Se o app ainda estiver aberto, ele pode fazer check-in de novo e reaparecer como pendente.'
+    );
+    if (!ok) return;
+    try {
+      await Api.deleteDevice(d.id, d.device_id);
+      if (state.access.deviceId === d.id) clearAccess(true);
+      U.toast('Aparelho ' + d.device_id + ' excluído.', 'ok');
+      await refreshAll(true);
+    } catch (err) {
+      U.toast(U.errorMessage(err), 'err');
+    }
+  }
+
+  function onOverviewDeviceAction(e) {
+    var openBtn = e.target.closest('button[data-device-open]');
+    if (openBtn) {
+      var d = deviceById(openBtn.dataset.deviceOpen);
+      if (d) openDeviceModal(d);
+      return;
+    }
+    var delBtn = e.target.closest('button[data-device-delete]');
+    if (delBtn) {
+      var dev = deviceById(delBtn.dataset.deviceDelete);
+      if (dev) deleteDeviceFromList(dev);
+    }
+  }
+
+  // Ações da aba "Apps Dispositivos": cadastrar/editar/excluir app e
+  // abrir/excluir os aparelhos daquele app. O "Ver aparelhos" continua
+  // sendo tratado pelo listener global de [data-app-name].
+  function onAppsDispositivosAction(e) {
+    var newBtn = e.target.closest('button[data-app-new]');
+    if (newBtn) {
+      openAppModal(null);
+      return;
+    }
+    var backBtn = e.target.closest('button[data-apps-back]');
+    if (backBtn) {
+      state.appsViewApp = null;
+      renderAppsDispositivos();
+      return;
+    }
+    var editBtn = e.target.closest('button[data-app-edit]');
+    if (editBtn) {
+      var app = appByName(editBtn.dataset.appEdit);
+      if (app) openAppModal(app);
+      return;
+    }
+    var delAppBtn = e.target.closest('button[data-app-delete]');
+    if (delAppBtn) {
+      var target = appByName(delAppBtn.dataset.appDelete);
+      if (target) deleteApp(target);
+      return;
+    }
+    var openDevBtn = e.target.closest('button[data-device-open]');
+    if (openDevBtn) {
+      var device = deviceById(openDevBtn.dataset.deviceOpen);
+      if (device) openDeviceModal(device);
+      return;
+    }
+    var delDevBtn = e.target.closest('button[data-device-delete]');
+    if (delDevBtn) {
+      var delDevice = deviceById(delDevBtn.dataset.deviceDelete);
+      if (delDevice) deleteDeviceFromList(delDevice);
+    }
+  }
+
+  async function clearAllDevices() {
+    var list = state.devices.slice();
+    if (!list.length) {
+      U.toast('Nenhum aparelho cadastrado.', 'ok');
+      return;
+    }
+    var typed = window.prompt(
+      'Isto vai apagar TODOS os ' + list.length + ' aparelho(s) cadastrado(s).\n' +
+      'Apps, listas, clientes e auditoria são preservados.\n\n' +
+      'Digite APAGAR para confirmar:'
+    );
+    if (typed === null) return;
+    if (typed.trim().toUpperCase() !== 'APAGAR') {
+      U.toast('Confirmação inválida. Nada foi apagado.', 'err');
+      return;
+    }
+    var btn = document.getElementById('btnClearAllDevices');
+    U.setBusy(btn, true, 'Apagando...');
+    var ok = 0;
+    var fail = 0;
+    for (var i = 0; i < list.length; i++) {
+      try {
+        await Api.deleteDevice(list[i].id, list[i].device_id);
+        ok++;
+      } catch (e) {
+        fail++;
+      }
+    }
+    U.setBusy(btn, false);
+    U.toast(
+      ok + ' aparelho(s) apagado(s)' + (fail ? ' — ' + fail + ' falhou(aram)' : '') + '.',
+      fail ? 'err' : 'ok'
+    );
+    await refreshAll(true);
+  }
+
   function openPlaylistModal(playlist) {
     state.editPlaylist = playlist || null;
     document.getElementById('playlistModalTitle').textContent = playlist ? 'Editar lista' : 'Nova lista';
@@ -2150,6 +2323,8 @@
     try {
       await Api.saveApp(payload, original);
       U.closeModal('modalApp');
+      // Se estava vendo este app, continua nele (mesmo após renomear).
+      if (original && state.appsViewApp === original) state.appsViewApp = name;
       U.toast('App salvo.', 'ok');
       await refreshAll(true);
     } catch (err) {
@@ -2181,6 +2356,7 @@
 
     try {
       await Api.deleteApp(app.name);
+      if (state.appsViewApp === app.name) state.appsViewApp = null;
       U.toast('App "' + app.name + '" excluído.', 'ok');
       await refreshAll(true);
     } catch (err) {
@@ -2348,7 +2524,11 @@
 
     // Navegação
     U.qsa('.nav-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () { switchTab(btn.dataset.tab); });
+      btn.addEventListener('click', function () {
+        // Clicar no menu abre a lista de apps; "Ver aparelhos" abre um app.
+        if (btn.dataset.tab === 'apps-dispositivos') state.appsViewApp = null;
+        switchTab(btn.dataset.tab);
+      });
     });
     // Delegação: cobre também botões criados dinamicamente (ex.: "Voltar" e "Ver").
     document.addEventListener('click', function (e) {
@@ -2365,6 +2545,9 @@
       var card = e.target.closest('button[data-stat-status]');
       if (card) openStatusList(card.dataset.statStatus);
     });
+    document.getElementById('overviewDevices').addEventListener('click', onOverviewDeviceAction);
+    var appsDispositivos = document.getElementById('appsDispositivosContent');
+    if (appsDispositivos) appsDispositivos.addEventListener('click', onAppsDispositivosAction);
 
     // Filtros
     var plQ = document.getElementById('searchPlaylists');
@@ -2434,6 +2617,8 @@
     document.getElementById('btnNewClient').addEventListener('click', function () { openClientModal(null); });
     document.getElementById('btnNewApp').addEventListener('click', function () { openAppModal(null); });
     document.getElementById('btnExport').addEventListener('click', exportBackup);
+    var clearAllBtn = document.getElementById('btnClearAllDevices');
+    if (clearAllBtn) clearAllBtn.addEventListener('click', clearAllDevices);
 
     // Ações em listas dinâmicas
     document.getElementById('playlistsList').addEventListener('click', onPlaylistAction);

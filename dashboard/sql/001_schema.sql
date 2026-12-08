@@ -43,6 +43,8 @@ create table if not exists public.apps (
   code_pattern    text not null,
   code_hint       text not null default '',
   normalize_upper boolean not null default true,
+  app_id          text not null default '', -- informativo (não valida check-in)
+  app_mac         text not null default '', -- informativo (não valida check-in)
   active          boolean not null default true,
   sort_order      integer not null default 100,
   created_at      timestamptz not null default now(),

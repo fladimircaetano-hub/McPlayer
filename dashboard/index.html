@@ -297,8 +297,8 @@
       <div class="card">
         <div class="card-head">
           <div>
-            <h2>Apps e regras de código</h2>
-            <p>A regra vem do banco. Um app novo é uma linha nova aqui, sem duplicar código.</p>
+            <h2>Apps</h2>
+            <p>Cadastre os apps com ID e MAC informativos. Um app novo é uma linha nova aqui, sem duplicar código.</p>
           </div>
           <button type="button" class="btn-primary btn-sm" id="btnNewApp">+ Novo app</button>
         </div>
@@ -307,9 +307,9 @@
             <thead>
               <tr>
                 <th>App</th>
-                <th>Regex do código</th>
+                <th>ID do app</th>
+                <th>MAC do app</th>
                 <th>Dica</th>
-                <th>Maiúsculas</th>
                 <th>Ativo</th>
                 <th>Ações</th>
               </tr>
@@ -708,18 +708,24 @@ dashboard/sql/004_rollback.sql     -> volta atrás (somente antes do 002)</div>
           <input type="number" id="appOrder" value="100" min="0" step="10">
         </div>
       </div>
-      <div class="field">
-        <label for="appPattern">Regex do código *</label>
-        <input id="appPattern" class="mono" placeholder="^[0-9]{6}$" autocomplete="off">
-        <small>Ex.: McPlayer = <span class="mono">^[0-9]{6}$</span>; NexPlay = <span class="mono">^[A-Z0-9]{6}$</span>.</small>
+      <div class="form-grid">
+        <div class="field">
+          <label for="appId">ID do app</label>
+          <input id="appId" class="mono" placeholder="Ex.: com.nexplay.app" autocomplete="off">
+          <small>Informativo — não altera a validação do código do aparelho.</small>
+        </div>
+        <div class="field">
+          <label for="appMac">MAC do app</label>
+          <input id="appMac" class="mono" placeholder="Ex.: AA:BB:CC:DD:EE:FF" autocomplete="off">
+          <small>Informativo — não altera a validação do check-in.</small>
+        </div>
       </div>
       <div class="field">
         <label for="appHint">Dica exibida ao usuário</label>
         <input id="appHint" placeholder="6 caracteres: letras A-Z e números 0-9">
       </div>
-      <label class="checkbox"><input type="checkbox" id="appUpper" checked> Normalizar código em MAIÚSCULAS</label>
       <label class="checkbox"><input type="checkbox" id="appActive" checked> App ativo (aceita check-in)</label>
-      <p class="small muted">Alterar a regex não altera códigos já existentes; eles continuam válidos até serem editados.</p>
+      <p class="small muted">O ID e o MAC são apenas informativos: ficam salvos no cadastro do app e não são usados para validar o check-in.</p>
     </div>
     <div class="modal-footer">
       <button type="button" class="btn-outline" data-close="modalApp">Cancelar</button>
@@ -764,8 +770,8 @@ dashboard/sql/004_rollback.sql     -> volta atrás (somente antes do 002)</div>
 <script src="js/config.js?v=20261126b"></script>
 <script src="js/validation.js?v=20261126b"></script>
 <script src="js/ui.js?v=20261126b"></script>
-<script src="js/api.js?v=20261126b"></script>
-<script src="js/app.js?v=20261207c"></script>
+<script src="js/api.js?v=20261208a"></script>
+<script src="js/app.js?v=20261208a"></script>
 <script src="js/converter.js?v=20261126b"></script>
 </body>
 </html>

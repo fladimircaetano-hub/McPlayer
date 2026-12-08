@@ -75,11 +75,24 @@
     return { ok: true, value: parts.join(':'), message: '' };
   }
 
-  // Comprimento esperado do código, lido da regex do app (ex.: ^[0-9]{6}$ -> 6).
-  // Apps novos podem usar outro tamanho sem alterar o frontend.
+  // Comprimento máximo do código, lido da regex do app (ex.: ^[0-9]{6}$ -> 6).
+  // Sem tamanho explícito (apps novos com ID/MAC informativos), aceita até 64.
   function codeLength(app) {
     var pattern = app && app.code_pattern ? String(app.code_pattern) : '';
-    var m = pattern.match(/\{(\d+)(?:,\d*)?\}/);
+    var m = pattern.match(/\{(\d+)(?:,(\d*))?\}/);
+    if (m) {
+      var min = Number(m[1]);
+      var max = m[2] === undefined ? min : (m[2] === '' ? Infinity : Number(m[2]));
+      var n = max === Infinity ? min : max;
+      if (n > 0) return Math.min(n, 64);
+    }
+    return 64;
+  }
+
+  // Comprimento sugerido para o botão "Gerar código" (sem regex fixa, usa 6).
+  function codeGenLength(app) {
+    var pattern = app && app.code_pattern ? String(app.code_pattern) : '';
+    var m = pattern.match(/\{(\d+)(?:,(\d*))?\}/);
     if (m) {
       var n = Number(m[1]);
       if (n > 0 && n <= 64) return n;
@@ -105,7 +118,7 @@
     var re = patternFor(app);
     if (!re) return '';
     var chars = codeCharset(app);
-    var len = codeLength(app);
+    var len = codeGenLength(app);
     for (var attempt = 0; attempt < 2000; attempt++) {
       var out = '';
       for (var i = 0; i < len; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));

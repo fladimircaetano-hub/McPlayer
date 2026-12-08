@@ -691,7 +691,7 @@
     var head =
       '<div class="card-head" style="padding:0 0 12px; gap:10px; flex-wrap:wrap;">' +
       '<div><h2>Apps Dispositivos</h2>' +
-      '<p>Cadastre os seus apps e os de outros que você usa. Cada app tem sua regra de código e seus aparelhos.</p></div>' +
+      '<p>Cadastre os seus apps e os de outros que você usa. O ID e o MAC são informativos; cada app tem seus aparelhos.</p></div>' +
       '<button type="button" class="btn-primary btn-sm" data-app-new>+ Novo app</button>' +
       '</div>';
 
@@ -716,8 +716,9 @@
         '<div><b>' + approved + '</b><span>aprovados</span></div>' +
         '<div><b>' + blocked + '</b><span>bloqueados</span></div>' +
         '</div>' +
-        '<div class="small muted" style="margin-top:8px;">Código: ' +
-        U.esc(app.code_hint || app.code_pattern) + '</div>' +
+        '<div class="small muted" style="margin-top:8px;">' +
+        'ID: ' + U.esc(app.app_id || '—') +
+        ' · MAC: ' + U.esc(app.app_mac || '—') + '</div>' +
         '<div class="device-actions" style="margin-top:8px;">' +
         '<button type="button" class="btn-primary btn-sm" data-app-name="' + U.esc(app.name) + '">Ver aparelhos</button>' +
         '<button type="button" class="btn-outline btn-sm" data-app-edit="' + U.esc(app.name) + '">Editar</button>' +
@@ -1480,9 +1481,9 @@
         return (
           '<tr>' +
           '<td><b>' + U.esc(a.name) + '</b></td>' +
-          '<td class="mono">' + U.esc(a.code_pattern) + '</td>' +
+          '<td class="mono">' + U.esc(a.app_id || '—') + '</td>' +
+          '<td class="mono">' + U.esc(a.app_mac || '—') + '</td>' +
           '<td>' + U.esc(a.code_hint || '—') + '</td>' +
-          '<td>' + (a.normalize_upper ? 'Sim' : 'Não') + '</td>' +
           '<td>' + (a.active ? 'Sim' : 'Não') + '</td>' +
           '<td><button type="button" class="btn-outline btn-xs" data-app-edit="' + U.esc(a.name) + '">Editar</button> ' +
           '<button type="button" class="btn-danger btn-xs" data-app-delete="' + U.esc(a.name) + '">Excluir</button></td>' +
@@ -1557,7 +1558,7 @@
       return;
     }
     hint.className = app.active ? '' : 'field-warn';
-    hint.textContent = app.code_hint + ' — regex: ' + app.code_pattern +
+    hint.textContent = (app.code_hint || 'Código do aparelho') +
       (app.active ? '' : ' — app inativo: o check-in dos apps está bloqueado, mas o admin ainda pode editar.');
     var len = V.codeLength(app);
     code.maxLength = len;
@@ -2271,9 +2272,9 @@
     document.getElementById('appModalTitle').textContent = app ? 'Editar app' : 'Novo app';
     document.getElementById('appOriginalName').value = app ? app.name : '';
     document.getElementById('appName').value = app ? app.name : '';
-    document.getElementById('appPattern').value = app ? app.code_pattern : '';
+    document.getElementById('appId').value = app ? app.app_id || '' : '';
+    document.getElementById('appMac').value = app ? app.app_mac || '' : '';
     document.getElementById('appHint').value = app ? app.code_hint || '' : '';
-    document.getElementById('appUpper').checked = app ? !!app.normalize_upper : true;
     document.getElementById('appActive').checked = app ? !!app.active : true;
     document.getElementById('appOrder').value = app ? app.sort_order : 100;
     U.openModal('modalApp');
@@ -2281,42 +2282,26 @@
 
   async function saveApp() {
     var name = document.getElementById('appName').value.trim();
-    var pattern = document.getElementById('appPattern').value.trim();
     var original = document.getElementById('appOriginalName').value || null;
 
     if (!name) return U.toast('Informe o nome do app.', 'err');
-    if (!pattern) return U.toast('Informe a regex do código.', 'err');
-    try {
-      new RegExp(pattern);
-    } catch (_err) {
-      return U.toast('Regex inválida. Exemplo: ^[0-9]{6}$', 'err');
-    }
 
-    var re = new RegExp(pattern);
-    var upper = document.getElementById('appUpper').checked;
-    var invalid = state.devices.filter(function (d) {
-      if (d.app_name !== (original || name)) return false;
-      var code = upper ? String(d.device_id).toUpperCase() : String(d.device_id);
-      return !re.test(code);
-    });
-    if (invalid.length) {
-      var ok = confirm(
-        invalid.length + ' aparelho(s) existente(s) não batem com a nova regex:\n' +
-        invalid.slice(0, 8).map(function (d) { return d.device_id; }).join(', ') +
-        (invalid.length > 8 ? '…' : '') +
-        '\n\nEles continuam no banco, mas só poderão ser editados para um código válido. Continuar?'
-      );
-      if (!ok) return;
-    }
-
+    // ID e MAC são apenas informativos: não validam código nem check-in.
+    // Apps novos recebem um padrão permissivo internamente para o banco
+    // continuar aceitando check-in de qualquer código.
+    var existing = original ? appByName(original) : null;
     var payload = {
       name: name,
-      code_pattern: pattern,
+      app_id: document.getElementById('appId').value.trim(),
+      app_mac: document.getElementById('appMac').value.trim(),
       code_hint: document.getElementById('appHint').value.trim(),
-      normalize_upper: upper,
       active: document.getElementById('appActive').checked,
       sort_order: Number(document.getElementById('appOrder').value || 100)
     };
+    if (!existing) {
+      payload.code_pattern = '^.+$';
+      payload.normalize_upper = false;
+    }
 
     var btn = document.getElementById('btnSaveApp');
     U.setBusy(btn, true, 'Salvando...');
@@ -2350,7 +2335,7 @@
       return;
     }
 
-    if (!confirm('Excluir o app "' + app.name + '"?\n\nA regra de código e a dica serão removidas. Esta ação não pode ser desfeita.')) {
+    if (!confirm('Excluir o app "' + app.name + '"?\n\nO cadastro do app (ID, MAC e dica) será removido. Esta ação não pode ser desfeita.')) {
       return;
     }
 
@@ -2648,7 +2633,9 @@
       var check = V.validateCode(app, this.value);
       var hint = document.getElementById('devCodeHint');
       hint.className = check.ok || !this.value ? '' : 'field-error';
-      hint.textContent = check.ok ? (app ? app.code_hint + ' — regex: ' + app.code_pattern : '') : check.message;
+      hint.textContent = check.ok
+        ? (app ? (app.code_hint || 'Código do aparelho') : '')
+        : check.message;
     });
     document.getElementById('btnGenCode').addEventListener('click', function () {
       var app = appByName(document.getElementById('devApp').value);

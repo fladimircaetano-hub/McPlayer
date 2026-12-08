@@ -115,23 +115,50 @@
     saveApp: function (app, originalName) {
       var payload = cleanPayload({
         name: String(app.name || '').trim(),
-        code_pattern: String(app.code_pattern || '').trim(),
         code_hint: String(app.code_hint || '').trim(),
-        normalize_upper: !!app.normalize_upper,
         active: app.active !== false,
         sort_order: Number(app.sort_order || 100)
       });
-
-      if (originalName) {
-        return sb
-          .from('apps')
-          .update(payload)
-          .eq('name', originalName)
-          .select()
-          .single()
-          .then(unwrap);
+      // Só envia a regex/normalização quando o chamador passou o campo:
+      // na edição elas continuam como estão no banco.
+      if (app.code_pattern !== undefined && app.code_pattern !== null) {
+        payload.code_pattern = String(app.code_pattern).trim();
       }
-      return sb.from('apps').insert(payload).select().single().then(unwrap);
+      if (typeof app.normalize_upper === 'boolean') {
+        payload.normalize_upper = app.normalize_upper;
+      }
+
+      // ID e MAC do app são informativos (não validam check-in). Ficam em
+      // colunas próprias; se o SQL 011 ainda não foi rodado, salva sem elas
+      // para o cadastro continuar funcionando.
+      var meta = {
+        app_id: String(app.app_id || '').trim(),
+        app_mac: String(app.app_mac || '').trim()
+      };
+
+      function run(extra) {
+        var data = Object.assign({}, payload, extra);
+        if (originalName) {
+          return sb
+            .from('apps')
+            .update(data)
+            .eq('name', originalName)
+            .select()
+            .single()
+            .then(unwrap);
+        }
+        return sb.from('apps').insert(data).select().single().then(unwrap);
+      }
+
+      function missingMetaColumn(err) {
+        var msg = String((err && (err.message || err.details || err.hint)) || err || '');
+        return /app_id|app_mac|schema cache|column .* does not exist/i.test(msg);
+      }
+
+      return run(meta).catch(function (err) {
+        if (missingMetaColumn(err)) return run({});
+        throw err;
+      });
     },
 
     deleteApp: function (name) {

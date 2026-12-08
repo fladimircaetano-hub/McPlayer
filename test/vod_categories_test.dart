@@ -102,7 +102,9 @@ void main() {
     await pumpMovies(tester, const Size(360, 640), () {
       expect(tester.takeException(), isNull);
       expect(find.text('Categorias'), findsOneWidget);
-      expect(find.text('Ação'), findsOneWidget);
+      // A categoria aparece na coluna lateral E como legenda dos pôsteres
+      // (a grade mobile já abre em "TODOS"), então pode haver mais de uma.
+      expect(find.text('Ação'), findsWidgets);
     });
 
     await tester.pumpWidget(
@@ -114,7 +116,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ação'));
+    // A coluna de categorias vem antes da grade na árvore: o primeiro é o item
+    // clicável da lateral (os demais são legendas dos cards).
+    await tester.tap(find.text('Ação').first);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('Missão Impossível'), findsOneWidget);

@@ -29,6 +29,19 @@
       text-align: center;
     }
     main { max-width: 620px; margin: 0 auto; }
+    .topo {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px 16px; margin: 0 0 26px; font-size: .82rem; color: var(--muted);
+      word-break: break-all;
+    }
+    .topo .data { color: var(--text); font-weight: 700; font-size: .95rem; margin: 0 0 6px; }
+    .topo p { margin: 0; }
+    .topo a { color: var(--blue-2); }
+    .topo code { display: inline; background: none; padding: 0; margin: 0; font-size: .82rem; }
+    .logo-img {
+      width: 84px; height: 84px; margin: 0 auto 14px; display: block;
+      border-radius: 20px; box-shadow: 0 10px 30px rgba(31, 111, 235, .35);
+    }
     .logo {
       width: 64px; height: 64px; margin: 0 auto 14px;
       display: grid; place-items: center;
@@ -76,18 +89,24 @@
     .note { margin: 16px 0 0; color: var(--muted); font-size: .9rem; }
     details { margin-top: 22px; color: var(--muted); font-size: .85rem; }
     summary { cursor: pointer; color: var(--muted); }
+    main, section, .qr div { min-width: 0; }
+    a, code { overflow-wrap: anywhere; }
+    img { max-width: 100%; height: auto; }
     code {
       display: block; margin: 8px 0 0; padding: 10px 12px;
       background: #0d1117; border: 1px solid var(--border); border-radius: 8px;
-      color: #c9d1d9; font-size: .74rem; word-break: break-all;
+      color: #c9d1d9; font-size: .74rem; word-break: break-all; overflow-wrap: anywhere;
     }
-    .qr { display: flex; gap: 18px; align-items: center; }
+    .qr { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
     .qr img { flex: none; width: 180px; height: 180px; padding: 8px; background: #fff; border-radius: 12px; }
+    .qr > div { flex: 1 1 220px; }
     .qr h2 { margin-bottom: 8px; }
     .qr .note { margin-top: 0; }
     .qr a { color: var(--blue-2); }
-    @media (max-width: 460px) {
+    @media (max-width: 640px) {
       .qr { flex-direction: column; text-align: center; }
+      .qr > div { text-align: center; flex: none; }
+      .btn { font-size: 1.15rem; }
     }
     .foot { margin-top: 26px; color: #6e7781; font-size: .8rem; }
     .foot a { color: #6e7781; }
@@ -101,7 +120,13 @@
 </head>
 <body>
 <main>
-  <div class="logo" aria-hidden="true">▶</div>
+  <header class="topo">
+    <p class="data">Data: <time datetime="2026-12-08">08/12/2026</time></p>
+    <p>Projeto (pasta): <code>C:\Users\Admini\McPlayer</code><br>
+    <a href="https://github.com/fladimircaetano-hub/McPlayer" rel="noopener">github.com/fladimircaetano-hub/McPlayer</a></p>
+  </header>
+
+  <img class="logo-img" src="logo.png" alt="Logo do McPlayer" width="84" height="84">
   <h1>McPlayer</h1>
   <p class="version">Versão 1.0.24+3048</p>
   <p class="lead">Escolha a versão do seu aparelho e instale</p>
@@ -117,11 +142,24 @@
     <small>Fire TV Stick e aparelhos antigos &middot; 29,7 MB</small>
   </a>
 
+  <section>
+    <h2>Links do APK</h2>
+    <p class="note">Página de instalação (link curto/encurtado):<br>
+      <a href="https://fladimircaetano-hub.github.io/McPlayer/" rel="noopener">fladimircaetano-hub.github.io/McPlayer/</a></p>
+    <p class="note">APK ARM 64 bits:</p>
+    <code>https://github.com/fladimircaetano-hub/McPlayer/releases/download/v1.0.24%2B3048/mcplayer_v1.0.24_3048_arm64.apk</code>
+    <p class="note">Link curto ARM 64: <a href="http://aftv.news/3838324" rel="noopener">http://aftv.news/3838324</a></p>
+    <p class="note">APK ARM 32 bits:</p>
+    <code>https://github.com/fladimircaetano-hub/McPlayer/releases/download/v1.0.24%2B3048/mcplayer_v1.0.24_3048_arm32.apk</code>
+    <p class="note">Link curto ARM 32: <a href="http://aftv.news/1743606" rel="noopener">http://aftv.news/1743606</a></p>
+  </section>
+
   <section class="qr">
-    <img src="qr.png" alt="QR Code para abrir a página de instalação" width="180" height="180" loading="lazy">
+    <img src="qr.png" alt="QR Code para abrir a página de instalação e escolher a versão" width="180" height="180" loading="lazy">
     <div>
       <h2>Abrir no celular</h2>
-      <p class="note">Aponte a câmera do celular para o QR Code e toque no aviso que aparece.</p>
+      <p class="note">Aponte a câmera do celular para o QR Code, abra a página e escolha a versão (ARM 64 ou ARM 32) do seu aparelho.</p>
+      <p class="note"><a href="https://fladimircaetano-hub.github.io/McPlayer/" rel="noopener">fladimircaetano-hub.github.io/McPlayer/</a></p>
       <p class="note"><a href="qr-card.png">Baixar o cartão do QR Code</a> para enviar no WhatsApp.</p>
     </div>
   </section>

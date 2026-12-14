@@ -59,6 +59,7 @@ class IptvController extends ChangeNotifier {
   /// Metadados do catálogo em memória (fonte, validadores, TTL do cache).
   CatalogCacheMeta? _catalogMeta;
   bool _catalogRefreshing = false;
+  bool _epgRefreshing = false;
 
   /// Desliga a revalidação em segundo plano (usado em testes).
   @visibleForTesting
@@ -195,7 +196,7 @@ class IptvController extends ChangeNotifier {
         _organizeItems(cached.items);
         _finishLoading();
         await storageService.saveLastM3uUrl(url);
-        unawaited(_refreshEpgForM3u(url));
+        unawaited(_refreshEpgForM3u(url, delayStart: true));
         unawaited(_backgroundRefreshM3u(url, cached));
         return true;
       }
@@ -246,7 +247,7 @@ class IptvController extends ChangeNotifier {
       final hasPendingDuplicates = _pendingScan != null;
 
       // EPG em segundo plano: nunca bloqueia nem derruba o carregamento.
-      unawaited(_refreshEpgForM3u(url));
+      unawaited(_refreshEpgForM3u(url, delayStart: true));
       _finishLoading();
       if (!hasPendingDuplicates) {
         unawaited(_saveCatalogCache(snapshot, meta));
@@ -372,7 +373,8 @@ class IptvController extends ChangeNotifier {
         // Mantém status/vencimento já conhecidos: o painel usa esses campos
         // e a abertura pelo cache não deve apagá-los.
         final saved = storageService.getXtreamAccount();
-        final sameAccount = saved != null &&
+        final sameAccount =
+            saved != null &&
             saved.username.trim().toLowerCase() ==
                 username.trim().toLowerCase() &&
             XtreamApi.normalizeServerUrl(saved.serverUrl) ==
@@ -390,7 +392,7 @@ class IptvController extends ChangeNotifier {
         _loadedListName = cached.meta.listName;
         _organizeItems(cached.items);
         _finishLoading();
-        unawaited(_refreshEpgForXtream(account));
+        unawaited(_refreshEpgForXtream(account, delayStart: true));
         unawaited(_backgroundRefreshXtream(account, cached));
         return true;
       }
@@ -452,7 +454,7 @@ class IptvController extends ChangeNotifier {
       final hasPendingDuplicates = _pendingScan != null;
 
       // EPG em segundo plano: nunca bloqueia nem derruba o login.
-      unawaited(_refreshEpgForXtream(account));
+      unawaited(_refreshEpgForXtream(account, delayStart: true));
       _finishLoading();
       if (!hasPendingDuplicates) {
         unawaited(_saveCatalogCache(snapshot, meta));
@@ -522,19 +524,41 @@ class IptvController extends ChangeNotifier {
 
   /// Baixa o XMLTV em segundo plano e guarda no cache do [epgService].
   /// Falha de rede ou XML gigante nunca derruba a lista: só loga e segue.
-  Future<void> _refreshEpgForM3u(String m3uUrl) async {
+  /// Baixa o EPG uma vez por vez. Com [delayStart] (abertura do app), espera
+  /// 15s antes de baixar: o EPG não compete por RAM/rede com a montagem da
+  /// Home e os primeiros segundos de reprodução — era o pico que fechava o
+  /// app em ~30s em sticks de 1 GB com listas pesadas.
+  Future<void> _refreshEpgForM3u(
+    String m3uUrl, {
+    bool delayStart = false,
+  }) async {
+    if (_epgRefreshing) return;
+    _epgRefreshing = true;
     try {
+      if (delayStart) {
+        await Future<void>.delayed(const Duration(seconds: 15));
+      }
       final data = await epgService.tryFromM3uUrl(m3uUrl);
       epgService.setCache(data);
       _logEpgDiagnostics('M3U');
       notifyListeners();
     } catch (_) {
       // EPG é opcional: guia funciona sem programação.
+    } finally {
+      _epgRefreshing = false;
     }
   }
 
-  Future<void> _refreshEpgForXtream(XtreamAccount account) async {
+  Future<void> _refreshEpgForXtream(
+    XtreamAccount account, {
+    bool delayStart = false,
+  }) async {
+    if (_epgRefreshing) return;
+    _epgRefreshing = true;
     try {
+      if (delayStart) {
+        await Future<void>.delayed(const Duration(seconds: 15));
+      }
       final data = await epgService.loadXtream(
         serverUrl: account.serverUrl,
         username: account.username,
@@ -545,6 +569,8 @@ class IptvController extends ChangeNotifier {
       notifyListeners();
     } catch (_) {
       // EPG é opcional: guia funciona sem programação.
+    } finally {
+      _epgRefreshing = false;
     }
   }
 
@@ -890,7 +916,7 @@ class IptvController extends ChangeNotifier {
         itemCount: combined.length,
       );
       _catalogMeta = freshMeta;
-      unawaited(_refreshEpgForXtream(fresh));
+      unawaited(_refreshEpgForXtream(fresh, delayStart: true));
       notifyListeners();
       if (_pendingScan == null) {
         unawaited(_saveCatalogCache(_allItems, freshMeta));

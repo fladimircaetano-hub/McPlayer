@@ -51,38 +51,33 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _checkSavedSession() async {
-    await Future.delayed(const Duration(milliseconds: 1400));
+    await Future.delayed(const Duration(milliseconds: 400));
     if (!mounted) return;
 
     final storage = widget.controller.storageService;
 
-    // 1. Se a ativação remota do Dashboard estiver ativa, consulta o Supabase primeiro!
+    // 1. Cache primeiro: quem já tem lista salva abre na hora, sem esperar o
+    // Supabase. O check-in com o painel roda em segundo plano depois que a
+    // Home abriu (antes eram até 9 RPCs bloqueando a splash — minutos em
+    // Fire TV com o Wi-Fi ainda ligando).
+    if (await _openFromCache()) {
+      _openHome();
+      unawaited(_syncWithPanelInBackground());
+      return;
+    }
+
+    // 2. Sem cache (primeira abertura): aí sim a rede é necessária antes de
+    // abrir. UMA chamada de checkIn — os retries de erro de rede/5xx já ficam
+    // dentro dela (_rpcWithRetry), sem loop externo multiplicando tentativas.
     if (ActivationConfig.isEnabled) {
       final activation = sl.activationService;
       if (activation == null) return;
-      // Fire TV liga o Wi-Fi alguns segundos depois do app abrir. Uma única
-      // tentativa podia falhar e o aparelho nunca aparecia no painel.
-      // Repetimos só em erro de rede/5xx (4xx é definitivo).
-      ActivationResult result = const ActivationResult(
-        status: ActivationStatus.notFound,
+      final result = await activation.checkIn(
+        deviceId: storage.getDeviceId(),
+        mac: storage.getDeviceMac(),
+        regenerateDeviceId: storage.newDeviceId,
       );
-      for (var attempt = 1; attempt <= 3; attempt++) {
-        result = await activation.checkIn(
-          deviceId: storage.getDeviceId(),
-          mac: storage.getDeviceMac(),
-          regenerateDeviceId: storage.newDeviceId,
-        );
-        if (!mounted) return;
-        if (result.status != ActivationStatus.notFound) break;
-        final httpStatus = activation.lastHttpStatus;
-        if (httpStatus != null && httpStatus >= 400 && httpStatus < 500) {
-          break;
-        }
-        if (attempt < 3) {
-          await Future<void>.delayed(Duration(seconds: attempt * 2));
-          if (!mounted) return;
-        }
-      }
+      if (!mounted) return;
 
       if (result.status == ActivationStatus.approved &&
           result.listData != null) {
@@ -211,6 +206,50 @@ class _SplashScreenState extends State<SplashScreen>
     }
   }
 
+  /// Check-in com o painel DEPOIS que a Home já abriu do cache.
+  /// - Aprovado com outra lista Xtream: baixa em segundo plano (trava de 6h
+  ///   para lista que já falhou, ver [_syncPanelList]).
+  /// - Pendente/rejeitado/bloqueado sem login por credenciais: manda para a
+  ///   tela de ativação pelo Navigator raiz (a splash já foi substituída).
+  /// Falha de rede aqui é silenciosa: o cache continua valendo e o próximo
+  /// boot tenta de novo.
+  Future<void> _syncWithPanelInBackground() async {
+    final activation = sl.activationService;
+    if (activation == null) return;
+    final storage = widget.controller.storageService;
+    try {
+      final result = await activation.checkIn(
+        deviceId: storage.getDeviceId(),
+        mac: storage.getDeviceMac(),
+        regenerateDeviceId: storage.newDeviceId,
+      );
+      if (result.status == ActivationStatus.approved &&
+          result.listData != null) {
+        await storage.setCredentialLogin(false);
+        final list = result.listData!;
+        final panelKey = _panelSourceKey(list);
+        if (panelKey != null &&
+            widget.controller.catalogSourceKey != panelKey) {
+          await _syncPanelList(list, panelKey);
+        }
+        return;
+      }
+      if ((result.status == ActivationStatus.pending ||
+              result.status == ActivationStatus.rejected ||
+              result.status == ActivationStatus.blocked) &&
+          !storage.getCredentialLogin()) {
+        final nav = rootNavigatorKey.currentState;
+        nav?.pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => ListsScreen(controller: widget.controller),
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('[Splash] sync com o painel falhou (segue do cache): $e');
+    }
+  }
+
   void _openHome() {
     if (!mounted) return;
     _registerActiveAccount();
@@ -327,10 +366,7 @@ class _SplashScreenState extends State<SplashScreen>
   /// Vale só para Xtream: M3U do painel pode ter centenas de milhares de
   /// linhas e não dá para arriscar um download em segundo plano sem o
   /// cliente pedir (Recarregar/troca de lista).
-  Future<void> _syncPanelList(
-    ActivationListData list,
-    String panelKey,
-  ) async {
+  Future<void> _syncPanelList(ActivationListData list, String panelKey) async {
     if (!list.isXtream) return;
     final storage = widget.controller.storageService;
     final failure = storage.getPanelListFailure();

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:xml/xml.dart';
+
 import '../models/stream_item.dart';
 
 /// Programa da grade (EPG): título + janela de exibição (UTC internamente).
@@ -23,8 +24,7 @@ class EpgProgram {
     return !utc.isBefore(start) && utc.isBefore(end);
   }
 
-  String rangeLabel() =>
-      '${_hhmm(startLocal)} : ${_hhmm(endLocal)}';
+  String rangeLabel() => '${_hhmm(startLocal)} : ${_hhmm(endLocal)}';
 
   static String _hhmm(DateTime d) =>
       '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
@@ -33,7 +33,15 @@ class EpgProgram {
 /// Parse pesado roda em isolate: devolve só tipos primitivos.
 /// {channelKey: [{t: title, s: startMsUtc, e: endMsUtc}]}
 /// Deve ser top-level para funcionar com compute().
-Future<Map<String, List<Map<String, Object>>>> _parseXmltv(String raw) async {
+Future<Map<String, List<Map<String, Object>>>> _parseXmltv(
+  Map<String, Object?> arg,
+) async {
+  final raw = arg['raw'] as String;
+  // Janela de programas mantidos: provedores mandam 30+ dias de XMLTV;
+  // o guia só precisa de ontem..+3 dias. Filtrar aqui (no isolate) evita
+  // montar objetos/programas inúteis em sticks de 1 GB.
+  final fromMs = arg['fromMs'] as int;
+  final toMs = arg['toMs'] as int;
   final result = <String, List<Map<String, Object>>>{};
   XmlDocument doc;
   try {
@@ -46,14 +54,13 @@ Future<Map<String, List<Map<String, Object>>>> _parseXmltv(String raw) async {
     final title = p.getElement('title')?.innerText.trim() ?? '';
     final s = _parseXmltvDate(p.getAttribute('start'));
     final e = _parseXmltvDate(p.getAttribute('stop'));
-    if (ch == null ||
-        ch.isEmpty ||
-        title.isEmpty ||
-        s == null ||
-        e == null) {
+    if (ch == null || ch.isEmpty || title.isEmpty || s == null || e == null) {
       continue;
     }
     if (!e.isAfter(s)) continue;
+    if (e.millisecondsSinceEpoch < fromMs || s.millisecondsSinceEpoch > toMs) {
+      continue;
+    }
     result.putIfAbsent(ch, () => []).add({
       't': title,
       's': s.millisecondsSinceEpoch,
@@ -105,19 +112,20 @@ class EpgService {
   final Dio _dio;
 
   EpgService([Dio? dio])
-      : _dio = dio ??
-            Dio(
-              BaseOptions(
-                connectTimeout: const Duration(seconds: 30),
-                receiveTimeout: const Duration(minutes: 2),
-                headers: {
-                  'User-Agent': 'IPTVSmarters/1.0.0 (Linux; Android 12)',
-                  'Accept': 'application/xml, text/xml, */*',
-                },
-                responseType: ResponseType.plain,
-                validateStatus: (s) => s != null && s < 500,
-              ),
-            );
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 30),
+              receiveTimeout: const Duration(minutes: 2),
+              headers: {
+                'User-Agent': 'IPTVSmarters/1.0.0 (Linux; Android 12)',
+                'Accept': 'application/xml, text/xml, */*',
+              },
+              responseType: ResponseType.plain,
+              validateStatus: (s) => s != null && s < 500,
+            ),
+          );
 
   /// Via conta Xtream: `{server}/xmltv.php?username=..&password=..`
   Future<Map<String, List<EpgProgram>>> loadXtream({
@@ -149,8 +157,7 @@ class EpgService {
       }
       var host = '${uri.scheme}://${uri.host}';
       if (uri.hasPort) host += ':${uri.port}';
-      return await loadXtream(
-          serverUrl: host, username: user, password: pass);
+      return await loadXtream(serverUrl: host, username: user, password: pass);
     } catch (e) {
       debugPrint('[EPG] Error parsing M3U URL for EPG: $e');
       return {};
@@ -199,8 +206,10 @@ class EpgService {
   /// app: no Xtream o id é `xtream_live_<stream_id>` e por isso o
   /// [StreamItem.epgId] é consultado primeiro, com fallback para [id]
   /// (M3U antigo, em que os dois coincidem).
-  Future<List<EpgProgram>> getPrograms(StreamItem channel,
-      {required DateTime day}) async {
+  Future<List<EpgProgram>> getPrograms(
+    StreamItem channel, {
+    required DateTime day,
+  }) async {
     final all = _programsFor(channel);
     if (all == null || all.isEmpty) return const [];
     final start = DateTime(day.year, day.month, day.day);
@@ -220,8 +229,10 @@ class EpgService {
     return _cache[channel.id];
   }
 
-  // Configurações de retry para EPG
-  static const int _maxEpgRetries = 2;
+  // Sem retry: baixar um XMLTV grande 3x (tentativa + 2 retries) era pico de
+  // RAM repetido no stick de 1 GB. Falhou, o guia fica sem EPG nesta abertura
+  // e a próxima tenta de novo.
+  static const int _maxEpgRetries = 0;
   static const Duration _epgBaseRetryDelay = Duration(seconds: 5);
   static const int _maxEpgSizeBytes = 10 * 1024 * 1024; // 10 MB limite
 
@@ -238,7 +249,9 @@ class EpgService {
           return {};
         }
         final delay = _epgBaseRetryDelay * attempt; // 5s, 10s
-        debugPrint('[EPG] Retry $attempt/$_maxEpgRetries for $url in ${delay.inSeconds}s: $e');
+        debugPrint(
+          '[EPG] Retry $attempt/$_maxEpgRetries for $url in ${delay.inSeconds}s: $e',
+        );
         await Future.delayed(delay);
       }
     }
@@ -252,29 +265,42 @@ class EpgService {
         debugPrint('[EPG] HTTP error: ${response.statusCode} for $url');
         return {};
       }
-      
-      // Proteção contra XMLTV gigante (OOM no stick 1GB)
+
+      // Proteção contra XMLTV gigante (OOM no stick 1GB): ACIMA do teto,
+      // pula o EPG nesta abertura. Antes só logava e parseava o arquivo
+      // inteiro mesmo assim — string + cópia no isolate + DOM estouravam
+      // a RAM e o sistema matava o app segundos depois de abrir.
       if (raw.length > _maxEpgSizeBytes) {
-        debugPrint('[EPG] XMLTV too large (${raw.length} bytes), truncating');
-        // Tenta parsear apenas o início (primeiros 10MB)
-        // Muitos provedores mandam EPG de 30+ dias; nós só precisamos de hoje/amanhã
+        debugPrint(
+          '[EPG] XMLTV too large (${raw.length} chars > $_maxEpgSizeBytes), skipped',
+        );
+        return {};
       }
-      
+
       if (!raw.contains('<tv')) {
         debugPrint('[EPG] Invalid XMLTV format from $url');
         return {};
       }
-      final parsed = await compute(_parseXmltv, raw);
+      final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+      final parsed = await compute(_parseXmltv, <String, Object?>{
+        'raw': raw,
+        'fromMs': nowMs - const Duration(hours: 12).inMilliseconds,
+        'toMs': nowMs + const Duration(days: 3).inMilliseconds,
+      });
       final out = <String, List<EpgProgram>>{};
       parsed.forEach((key, list) {
         out[key] = [
           for (final m in list)
             EpgProgram(
               title: m['t'] as String,
-              start: DateTime.fromMillisecondsSinceEpoch(m['s'] as int,
-                  isUtc: true),
-              end: DateTime.fromMillisecondsSinceEpoch(m['e'] as int,
-                  isUtc: true),
+              start: DateTime.fromMillisecondsSinceEpoch(
+                m['s'] as int,
+                isUtc: true,
+              ),
+              end: DateTime.fromMillisecondsSinceEpoch(
+                m['e'] as int,
+                isUtc: true,
+              ),
             ),
         ];
       });
